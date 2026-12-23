@@ -32,6 +32,14 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 3. `handle/solver/` interface already planned: `Solver.solve(pose, targets) -> pose`. Extend `targets` with `pins: set[str]` (hold world position and rotation) and `use_limits: bool`. Keep it one interface so `LearnedPrior` gets pins and limits too.
 4. Scene/object state in one `PropertyGroup` on the armature: `pins` (collection of canonical names), `use_limits`, active part, hand pad values, mirror options. Stored on the object so it survives save/load, like `handle_mapping`.
 
+### Status of the foundations (order of work, step 1): done
+
+- `handle/rig/retarget.py`: `Rig(obj, mapping)` gives canonical frames per bone (y = head to main child, z = character forward, or up for feet/toes/thumbs). The pose is exchanged as joint rotations `Q` relative to a canonical T-pose (`F_bone = F_parent · T_parent⁻¹ T_bone · Q`), so it is identical across rigs, rest poses (T or A), bone rolls and FBX Y-up objects. `Rig.read()` -> `(Skeleton, Pose)`, `fk`, `joints`, `Rig.write()` -> local rotations + hips location for `pose_io.write_pose`. Write-back corrects against the evaluated pose, so constraint-driven parents (Rigify MCH) work. Mirror rule on `Q`: `(w, x, -y, -z)`.
+- `handle/rig/limits.py`: limits are on `Q` in that canonical frame, not in the rig's bone rest frame (rolls differ per rig, so a rest-frame table would not be portable). `clamp` widens each range to include the joint's starting value, so rigs whose rest pose is outside the table never snap.
+- `handle/solver`: `FullBodyIK().solve(skeleton, pose, Targets(positions, rotations, pins, use_limits))`. Damped least squares, 3 DOF per core joint + hips position; pins hold world position and rotation (hips when none); straight elbows/knees on an active chain start 3° bent so they can fold. The skeleton is passed in so the solver stays bpy-free. About 2-3 ms per solve on the test rigs.
+- Tests: `tests/test_limits.py`, `tests/test_retarget.py`, `tests/test_solver.py`.
+- Known gap: on a generated Rigify rig the mapper picks `spine_fk` for `spine`, but that bone is Rigify's pelvis segment (it carries the legs), and `chest` is parented to `torso`. Rotations land exactly, positions of the torso chain do not match the canonical model. Fix belongs in the mapper.
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)
