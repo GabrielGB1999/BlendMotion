@@ -38,7 +38,7 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 - `handle/rig/limits.py`: limits are on `Q` in that canonical frame, not in the rig's bone rest frame (rolls differ per rig, so a rest-frame table would not be portable). `clamp` widens each range to include the joint's starting value, so rigs whose rest pose is outside the table never snap.
 - `handle/solver`: `FullBodyIK().solve(skeleton, pose, Targets(positions, rotations, pins, use_limits))`. Damped least squares, 3 DOF per core joint + hips position; pins hold world position and rotation (hips when none); straight elbows/knees on an active chain start 3° bent so they can fold. The skeleton is passed in so the solver stays bpy-free. About 2-3 ms per solve on the test rigs.
 - Tests: `tests/test_limits.py`, `tests/test_retarget.py`, `tests/test_solver.py`.
-- Known gap: on a generated Rigify rig the mapper picks `spine_fk` for `spine`, but that bone is Rigify's pelvis segment (it carries the legs), and `chest` is parented to `torso`. Rotations land exactly, positions of the torso chain do not match the canonical model. Fix belongs in the mapper.
+- Generated Rigify torso: `hips`, `spine_fk` and `spine_fk.001` all swing the pelvis and legs about the chest pivot, so the mapper maps `hips` -> `torso` (carries the whole body, takes the hips location), `spine` -> `spine_fk.002`, `chest` -> `spine_fk.003` (upper body only). Rigify's own `hips`/`chest` controls stay unmapped and keep their pose. Test: `tests/test_rigify.py` hand drag keeps the feet within 2 mm.
 
 ## Phase 1 additions (posing core)
 
