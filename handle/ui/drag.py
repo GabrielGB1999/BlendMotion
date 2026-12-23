@@ -1,6 +1,4 @@
 """Drag a body part and the body follows: modal tool, pins and their overlay."""
-import math
-
 import bpy
 import gpu
 from bpy_extras import view3d_utils
@@ -17,28 +15,28 @@ PICK_RADIUS = 25          # pixels, scaled by the UI scale
 PIN_COLOR = (0.2, 0.55, 1.0, 1.0)
 
 
-class DragSession:
-    """One drag of one canonical bone's head. Every move solves from the pose at
-    the start, so nothing drifts; pins hold the world pose they had at the start."""
+class PoseEdit:
+    """An interactive edit of a mapped rig: remembers the start pose, writes unkeyed
+    while it runs, then cancels back or finishes (keying only what changed)."""
 
-    def __init__(self, obj, mapping, part, pins=(), use_limits=True):
-        self.obj, self.mapping, self.part = obj, mapping, part
+    def __init__(self, obj, mapping):
+        self.obj, self.mapping = obj, mapping
         self.rig = retarget.Rig(obj, mapping)
         self.skel, self.pose = self.rig.read()
         pbs = obj.pose.bones
         self.initial = {c: pose_io.get_rotation(pbs[n]) for c, n in self.rig.bone.items()}
         hips = self.rig.bone.get("hips")
         self.initial_loc = pbs[hips].location.copy() if hips else None
-        self.targets = Targets(pins=set(pins) & set(self.skel.order), use_limits=use_limits)
-        self.solver = FullBodyIK()
-        _, heads = retarget.fk(self.skel, self.pose)
-        self.start = obj.matrix_world @ heads[part]   # world point being dragged
         self.rot, self.loc = None, None
 
-    def move(self, world_point: Vector):
-        self.targets.positions = {self.part: self.obj.matrix_world.inverted() @ world_point}
-        out = self.solver.solve(self.skel, self.pose, self.targets)
-        self.rot, self.loc = self.rig.write(self.skel, out)
+    def write(self, pose, names=None):
+        """Show `pose`; with `names`, only those bones are written (children follow)."""
+        frames, heads = retarget.fk(self.skel, pose)
+        if names is None:
+            self.rot = self.rig.local_rotations(frames)
+            self.loc = self.rig.hips_location(heads[self.skel.order[0]])
+        else:
+            self.rot = self.rig.local_rotations({c: frames[c] for c in names if c in frames})
         pose_io.write_pose(self.obj, self.mapping, self.rot, key=False,
                            hips_location=self.loc, undo_label=None)
 
@@ -58,6 +56,23 @@ class DragSession:
             loc = None
         return pose_io.write_pose(self.obj, self.mapping, changed, key=True,
                                   hips_location=loc, undo_label=None)
+
+
+class DragSession(PoseEdit):
+    """One drag of one canonical bone's head. Every move solves from the pose at
+    the start, so nothing drifts; pins hold the world pose they had at the start."""
+
+    def __init__(self, obj, mapping, part, pins=(), use_limits=True):
+        super().__init__(obj, mapping)
+        self.part = part
+        self.targets = Targets(pins=set(pins) & set(self.skel.order), use_limits=use_limits)
+        self.solver = FullBodyIK()
+        _, heads = retarget.fk(self.skel, self.pose)
+        self.start = obj.matrix_world @ heads[part]   # world point being dragged
+
+    def move(self, world_point: Vector):
+        self.targets.positions = {self.part: self.obj.matrix_world.inverted() @ world_point}
+        self.write(self.solver.solve(self.skel, self.pose, self.targets))
 
 
 def _seg_dist(p, a, b) -> float:

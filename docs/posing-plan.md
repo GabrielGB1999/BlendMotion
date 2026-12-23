@@ -52,6 +52,12 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 - Locks: `obj.handle_pose.pins` (+ `use_limits`) in `handle/ui/props.py`, panel buttons Lock / Release / All, blue square overlay (POST_VIEW draw handler).
 - Tests: `tests/test_drag.py` (session, picking, lock operators). The modal itself was run in a real window under Xvfb with simulated events: hand followed, locked feet stayed exactly, RMB locked the head, overlay drawn.
 
+### Status of rings and swivel (4, 5): done
+
+- `handle/ui/rings.py`: gizmo group on the active mapped pose bone (Pose Mode). Red ring = twist about the bone, green / blue = bend x / z on the joint's neutral frame (parent frame at zero rotation), so each ring changes exactly one `limits` component; allowed range drawn as an arc on each ring when limits are on; an axis with a zero range is hidden. Yellow ring on lower_arm / lower_leg = swivel. Each ring runs `handle.ring_rotate` (modal: mouse angle around the ring centre, Esc / RMB cancels, keys only the changed bones if auto-keying is on, one undo step).
+- Math in `handle/rig/posing.py`: `set_angle(pose, bone, axis, value, use_limits)` and `swivel(skel, pose, lower, angle)` (upper bone turns about root->end, lower follows, hand/foot world rotation restored).
+- Tests: `tests/test_rings.py`, including ring angle == bone motion (so the arcs line up). Checked in a real window under Xvfb: dragging the blue ring of the left upper arm 0.5 rad counter-clockwise raised the arm 0.49 rad.
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)

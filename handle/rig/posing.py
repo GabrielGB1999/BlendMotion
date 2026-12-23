@@ -8,7 +8,8 @@ from typing import Dict, Iterable
 from mathutils import Matrix, Quaternion
 
 from . import canonical as C
-from .retarget import Rig, fk, mirror_rotation
+from . import limits
+from .retarget import Pose, Rig, Skeleton, fk, mirror_rotation
 
 MIRROR_GROUPS = {"arms": "arm", "hands": "hand", "legs": "leg"}
 
@@ -69,3 +70,48 @@ def straighten(rig: Rig, part: str = "torso") -> Dict[str, Quaternion]:
         if c in frames and rig.parent[c] in new:
             new[c] = frames[c]
     return rig.local_rotations(new)
+
+
+AXES = {"twist": 0, "x": 1, "z": 2}
+
+
+def set_angle(pose: Pose, canon: str, axis: str, value: float, use_limits: bool = True,
+              keep=None) -> Pose:
+    """Set one component of a joint rotation: 'twist' (about the bone), 'x' or 'z'
+    bend (canonical frame, see `limits`), radians. Returns a new pose."""
+    pose = pose.copy()
+    vals = list(limits.decompose(pose.rotations[canon]))
+    vals[AXES[axis]] = value
+    q = limits.compose(*vals)
+    if use_limits:
+        q = limits.clamp(q, limits.limit(canon), keep)
+    pose.rotations[canon] = Quaternion(q)
+    return pose
+
+
+def limb(lower: str):
+    """(upper, lower, end) canonical names of the arm or leg that `lower` belongs to."""
+    side = lower[-2:]
+    if lower.startswith("lower_arm"):
+        return "upper_arm" + side, lower, "hand" + side
+    return "upper_leg" + side, lower, "foot" + side
+
+
+def swivel(skel: Skeleton, pose: Pose, lower: str, angle: float) -> Pose:
+    """Turn an elbow/knee around the shoulder->wrist (hip->ankle) line by `angle`.
+    Wrist position and elbow angle are unchanged; the hand/foot keeps its world
+    rotation. Returns a new pose."""
+    upper, lower, end = limb(lower)
+    pose = pose.copy()
+    frames, heads = fk(skel, pose)
+    axis = heads[end] - heads[upper]
+    if axis.length < 1e-6:
+        return pose
+    turn = Quaternion(axis.normalized(), angle).to_matrix()
+    p = skel.parent[upper]
+    base = skel.link[upper] if p is None else frames[p] @ skel.link[upper]
+    pose.rotations[upper] = (base.transposed() @ turn @ frames[upper]).to_quaternion()
+    new, _ = fk(skel, pose)
+    pose.rotations[end] = (skel.link[end].transposed() @ new[lower].transposed()
+                           @ frames[end]).to_quaternion()
+    return pose
