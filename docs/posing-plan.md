@@ -46,6 +46,12 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 - Operators `handle.mirror_pose` (direction, arms/hands/legs) and `handle.straighten` (torso/neck), buttons in the panel under "Pose". They key only when auto-keying is on, refuse while a Rigify limb is in IK, one undo step.
 - Tests: `tests/test_posing.py`.
 
+### Status of drag and pins (order of work, step 3, first part): done
+
+- `handle/ui/drag.py`: `handle.drag_pose`, one modal tool session. LMB-drag a part (nearest bone segment on screen; a click near a joint picks the bone starting there) and its head follows the mouse in the view plane; every move solves from the pose at mouse-down (no drift) and writes unkeyed. On release: keys only the bones that changed if auto-keying is on, one undo step per drag. RMB on a part toggles its lock, RMB on empty space releases all, RMB/Esc during a drag cancels it, Esc/Enter exits. Navigation passes through.
+- Locks: `obj.handle_pose.pins` (+ `use_limits`) in `handle/ui/props.py`, panel buttons Lock / Release / All, blue square overlay (POST_VIEW draw handler).
+- Tests: `tests/test_drag.py` (session, picking, lock operators). The modal itself was run in a real window under Xvfb with simulated events: hand followed, locked feet stayed exactly, RMB locked the head, overlay drawn.
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)

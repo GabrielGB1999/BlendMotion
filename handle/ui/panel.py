@@ -51,6 +51,17 @@ class HANDLE_PT_main(bpy.types.Panel):
         layout.operator("handle.key_pose", icon='KEY_HLT')
 
         col = layout.column(align=True)
+        col.label(text="Drag")
+        col.operator("handle.drag_pose", icon='VIEW_PAN')
+        col.prop(obj.handle_pose, "use_limits")
+        n = len(obj.handle_pose.pins)
+        col.label(text=f"Locked: {n}" if n else "Locked: none (hips hold)", icon='LOCKED')
+        row = col.row(align=True)
+        row.operator("handle.pin_selected", text="Lock").lock = True
+        row.operator("handle.pin_selected", text="Release").lock = False
+        row.operator("handle.release_pins", text="All", icon='UNLOCKED')
+
+        col = layout.column(align=True)
         col.label(text="Pose")
         row = col.row(align=True)
         row.operator("handle.mirror_pose", text="Mirror L→R", icon='MOD_MIRROR').direction = 'L_TO_R'
