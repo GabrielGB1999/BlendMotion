@@ -7,7 +7,7 @@ fields), always exchanged as quaternions regardless of the bone's rotation mode.
 """
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import bpy
 from mathutils import Euler, Quaternion, Vector
@@ -19,7 +19,6 @@ from .mapper import RigMapping
 class PoseSnapshot:
     rotations: Dict[str, Quaternion] = field(default_factory=dict)   # canonical -> local rotation
     positions: Dict[str, Vector] = field(default_factory=dict)       # canonical -> world head position
-    tails: Dict[str, Vector] = field(default_factory=dict)           # canonical -> world tail position
     hips_location: Optional[Vector] = None                           # local location of the hips bone
 
 
@@ -48,6 +47,12 @@ def set_rotation(pbone, q: Quaternion) -> str:
     return "rotation_euler"
 
 
+def ik_limbs(obj) -> List[str]:
+    """Rigify limbs in (partial) IK mode: their FK controls do not hold the visible pose."""
+    # shortcut: knows Rigify's IK_FK switch only, add other rigs' switches when they are supported
+    return [pb.name for pb in obj.pose.bones if pb.get("IK_FK", 1.0) < 1.0]
+
+
 def read_pose(obj, mapping: RigMapping) -> PoseSnapshot:
     """Snapshot rotations and world positions of every mapped bone."""
     snap = PoseSnapshot()
@@ -59,7 +64,6 @@ def read_pose(obj, mapping: RigMapping) -> PoseSnapshot:
             continue
         snap.rotations[canon] = get_rotation(pb)
         snap.positions[canon] = mw @ pb.head
-        snap.tails[canon] = mw @ pb.tail
     hips = mapping.bone("hips")
     if hips and hips in pbones:
         snap.hips_location = pbones[hips].location.copy()

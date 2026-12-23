@@ -16,7 +16,8 @@ Two stages:
    uses the bone hierarchy and rest-pose positions (hips = bone with an up
    branch and two down branches, legs/arms/spine/neck/head by walking the
    dominant chains, left/right by x sign, fingers ordered across the palm).
-   Convention: character faces -Y, +Z is up, character's left is +X.
+   Convention: character faces -Y, +Z is up, character's left is +X. Where the
+   object stands and which way it is turned (about Z) do not matter.
 
 The core (`map_bones`) is pure Python over `BoneInfo`, so it is fast and
 testable without Blender; `map_armature` extracts the data from an object.
@@ -40,7 +41,7 @@ MAPPING_VERSION = 1
 class BoneInfo:
     name: str
     parent: int                      # index into the list, -1 for roots
-    head: Tuple[float, float, float]  # rest position, world space
+    head: Tuple[float, float, float]  # rest position, upright, object location and Z turn removed
     tail: Tuple[float, float, float]
     deform: bool = False
     driven: bool = False             # rotation overridden by constraint/driver
@@ -199,6 +200,19 @@ _reg("toes", 0.9, "ball")
 _SPINE_RANK = {"spine": 0, "abdomen": 0, "waist": 0, "lowerchest": 1,
                "chest": 2, "upperchest": 3}
 
+# Rigify metarigs number the whole column "spine".."spine.006", hips and head included.
+_METARIG_SPINE = {"spine": "hips", "spine.001": "spine", "spine.002": "chest",
+                  "spine.003": "upper_chest", "spine.004": "neck", "spine.006": "head"}
+
+
+def _spine_slots(n: int) -> List[Tuple[int, str]]:
+    """(index in a chain of n spine bones, canonical slot)."""
+    if n == 1:
+        return [(0, "spine")]
+    if n == 2:
+        return [(0, "spine"), (1, "chest")]
+    return [(0, "spine"), (n // 2, "chest"), (n - 1, "upper_chest")]
+
 
 @dataclass
 class ParsedName:
@@ -314,7 +328,14 @@ def _name_candidates(infos: Sequence[BoneInfo]) -> List[_Cand]:
     H = _height(infos)
     eps = 0.01 * H
     cands: List[_Cand] = []
+    names = {b.name for b in infos}
+    metarig = names.issuperset(_METARIG_SPINE) and "hips" not in names
     for i, b in enumerate(infos):
+        if metarig and (b.name == "spine" or b.name.startswith("spine.")):
+            slot = _METARIG_SPINE.get(b.name)
+            if slot:
+                cands.append(_Cand(i, slot, 1.0, 1.0, z=b.head[2], base="spine"))
+            continue
         pn = parse_name(b.name)
         if pn.excluded is not None:
             continue
@@ -349,6 +370,8 @@ def _name_candidates(infos: Sequence[BoneInfo]) -> List[_Cand]:
         sided = part not in ("hips", "spine*", "neck", "head")
         side = pn.side
         x = b.head[0]
+        if not sided and side is not None:
+            continue  # pelvis.R, LeftHip: a side bone, never the centre one
         if sided:
             if side is None:
                 if abs(x) > eps:
@@ -367,6 +390,24 @@ def _name_candidates(infos: Sequence[BoneInfo]) -> List[_Cand]:
         cands.append(_Cand(i, slot, conf, conf + bonus, ident=(pn.base, pn.nums, side),
                            z=b.head[2], nums=pn.nums, base=pn.base,
                            note="; ".join(note)))
+    return _joint_style(cands)
+
+
+def _joint_style(cands: List[_Cand]) -> List[_Cand]:
+    """Fix slots on rigs that name bones after joints (SMPL: Collar > Shoulder > Elbow > Wrist)."""
+    bases = {c.base for c in cands}
+    parts = {c.slot[:-2] for c in cands}
+    if ("shoulder" in bases and bases & {"collar", "collarbone", "clavicle"}
+            and "upper_arm" not in parts):
+        for c in cands:
+            if c.base == "shoulder":
+                c.slot = "upper_arm" + c.slot[-2:]
+        if "wrist" in bases:  # SMPL "Hand" is a leaf past the wrist
+            cands = [c for c in cands if c.base != "hand"]
+    if {"ankle", "foot"} <= bases and "toes" not in parts:
+        for c in cands:
+            if c.base == "foot":
+                c.slot = "toes" + c.slot[-2:]
     return cands
 
 
@@ -447,14 +488,7 @@ def _name_pass(infos: Sequence[BoneInfo]) -> Dict[str, Tuple[int, float, str]]:
             fb = max(big, key=lambda b: fam[b])
             members = [c for c in members if c.base == fb]
         members.sort(key=lambda c: (_SPINE_RANK.get(c.base, 0), c.nums, c.z))
-        n = len(members)
-        if n == 1:
-            slots = [(0, "spine")]
-        elif n == 2:
-            slots = [(0, "spine"), (1, "chest")]
-        else:
-            slots = [(0, "spine"), (n // 2, "chest"), (n - 1, "upper_chest")]
-        for k, name in slots:
+        for k, name in _spine_slots(len(members)):
             c = members[k]
             result[name] = (c.idx, c.conf, c.note)
     return result
@@ -612,10 +646,7 @@ def _geometry_pass(infos: Sequence[BoneInfo]) -> Dict[str, Tuple[int, float, str
         if not mid:
             break
         chain.append(max(mid, key=lambda c: (T.maxz[c], T.h[c])))
-    n = len(chain)
-    spine_slots = ([(0, "spine")] if n == 1 else [(0, "spine"), (1, "chest")] if n == 2
-                   else [(0, "spine"), (n // 2, "chest"), (n - 1, "upper_chest")])
-    for k, name in spine_slots:
+    for k, name in _spine_slots(len(chain)):
         put(name, chain[k], _GEO_CONF["core"])
     if branch is None:
         return out
@@ -717,7 +748,7 @@ def _geometry_fingers(T: _Tree, hand: int, side: str, put):
 # --------------------------------------------------------------------------
 
 def map_bones(infos: Sequence[BoneInfo], overrides: Optional[Dict[str, str]] = None,
-              armature_name: str = "", use_geometry: bool = True) -> RigMapping:
+              armature_name: str = "") -> RigMapping:
     """Map `infos` onto the canonical skeleton. Pure Python."""
     mapping = RigMapping(armature=armature_name)
     index = {b.name: i for i, b in enumerate(infos)}
@@ -727,7 +758,7 @@ def map_bones(infos: Sequence[BoneInfo], overrides: Optional[Dict[str, str]] = N
         mapping.bones[slot] = BoneMatch(infos[idx].name, conf, "name", note)
         used.add(idx)
 
-    if use_geometry and mapping.unmapped:
+    if mapping.unmapped:
         geo = _geometry_pass(infos)
         # If geometry and names disagree about the hips, the rig is not what
         # the geometry assumes (or names are right and geometry is confused):
@@ -752,9 +783,12 @@ _DRIVING_CONSTRAINTS = {"COPY_TRANSFORMS", "COPY_ROTATION", "ARMATURE", "TRACK_T
 
 
 def bone_infos(obj) -> List[BoneInfo]:
-    """Extract rest-pose data (world space) from an armature object."""
+    """Extract rest-pose data from an armature object, wherever it stands in the scene."""
     arm = obj.data
-    mw = obj.matrix_world
+    # keep X/Y tilt (FBX imports are Y-up data on a rotated object), drop location and Z turn
+    turn = obj.matrix_world.to_euler()
+    turn.z = 0.0
+    upright = turn.to_matrix()
     bones = list(arm.bones)
     index = {b.name: i for i, b in enumerate(bones)}
     driven_names = set()
@@ -767,8 +801,8 @@ def bone_infos(obj) -> List[BoneInfo]:
     pose_bones = obj.pose.bones if obj.pose else {}
     infos = []
     for b in bones:
-        h = mw @ b.head_local
-        t = mw @ b.tail_local
+        h = upright @ b.head_local
+        t = upright @ b.tail_local
         driven = b.name in driven_names
         pb = pose_bones.get(b.name) if obj.pose else None
         if pb is not None and not driven:
@@ -782,12 +816,11 @@ def bone_infos(obj) -> List[BoneInfo]:
     return infos
 
 
-def map_armature(obj, overrides: Optional[Dict[str, str]] = None,
-                 use_geometry: bool = True) -> RigMapping:
+def map_armature(obj, overrides: Optional[Dict[str, str]] = None) -> RigMapping:
     """Auto-map armature object `obj`. Never renames or modifies it."""
     if obj is None or obj.type != 'ARMATURE':
         raise TypeError("map_armature needs an armature object")
-    return map_bones(bone_infos(obj), overrides, obj.name, use_geometry)
+    return map_bones(bone_infos(obj), overrides, obj.name)
 
 
 def format_report(mapping: RigMapping) -> str:

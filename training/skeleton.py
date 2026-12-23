@@ -92,17 +92,6 @@ def _mirror(name: str) -> str:
 # Left/right joint swap for mirror augmentation (x -> -x).
 MIRROR_PERM = [JOINT_NAMES.index(_mirror(n)) for n in JOINT_NAMES]
 
-# Seed aliases for the rig auto-mapper (lower-case, separators stripped).
-# The rig layer owns the real mapping; this is only a starting list.
-ALIASES = {
-    "pelvis": ["hips", "pelvis", "root", "mixamorighips"],
-    "spine1": ["spine", "spine1", "spine01", "abdomen"],
-    "spine2": ["spine1", "spine2", "spine02", "chest"],
-    "spine3": ["spine2", "spine3", "spine03", "upperchest"],
-    "neck": ["neck", "neck1"],
-    "head": ["head"],
-}
-
 
 def _check() -> None:
     assert len(PARENTS) == NUM_JOINTS == len(REST_OFFSETS)

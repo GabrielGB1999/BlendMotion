@@ -9,6 +9,7 @@ import sys
 import time
 import traceback
 import importlib
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -24,7 +25,7 @@ def main():
     mods = sorted(f[:-3] for f in os.listdir(HERE) if f.startswith("test_") and f.endswith(".py"))
     last = [m for m in mods if m == "test_real_rig"]
     mods = [m for m in mods if m not in last] + ([] if skip_real else last)
-    passed, failed = 0, []
+    passed, skipped, failed = 0, 0, []
     t_all = time.perf_counter()
     for mn in mods:
         mod = importlib.import_module(mn)
@@ -35,6 +36,9 @@ def main():
             t0 = time.perf_counter()
             try:
                 getattr(mod, fn_name)()
+            except unittest.SkipTest as e:
+                skipped += 1
+                print(f"SKIP {full}  ({e})")
             except BaseException as e:  # noqa: BLE001 - report everything
                 failed.append(full)
                 print(f"FAIL {full}  ({type(e).__name__}: {e})")
@@ -42,7 +46,7 @@ def main():
             else:
                 passed += 1
                 print(f"PASS {full}  ({(time.perf_counter() - t0) * 1000:.0f} ms)")
-    print(f"\n{passed} passed, {len(failed)} failed in {time.perf_counter() - t_all:.1f} s")
+    print(f"\n{passed} passed, {len(failed)} failed, {skipped} skipped in {time.perf_counter() - t_all:.1f} s")
     if failed:
         print("FAILED: " + ", ".join(failed))
     sys.stdout.flush()
