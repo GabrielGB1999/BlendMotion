@@ -20,6 +20,7 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 | 11 | Hand controller: 2D pad (spread / open-fist), finger locks, fist presets | hand panel + finger rig math | 3 | "finger presets" in roadmap |
 | 12 | Swap figure keeping pose | copy pose between two mapped armatures | 3 | new |
 | 13 | Pose sequences from BVH, pick frame N; register sequence | Blender BVH import + retarget frame/range | 3 | new |
+| 13b | CLIP STUDIO `.pose` pose materials | import only, see `docs/clip-studio-pose-format.md` | 3 | new |
 | 14 | Pose Scanner (image → pose, biggest person, no hands) | local ONNX pose estimator, then solver fit | 4 | "pose from reference image" in roadmap |
 | 15 | Hand Scanner (webcam) | deferred, see Skipped | - | - |
 | 16 | Posemaniacs import | skipped | - | - |
