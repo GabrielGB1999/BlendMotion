@@ -49,6 +49,29 @@ class HANDLE_PT_main(bpy.types.Panel):
         row.operator("handle.detect_rig", text="Re-detect", icon='FILE_REFRESH')
         row.operator("handle.clear_mapping", text="", icon='X')
         layout.operator("handle.key_pose", icon='KEY_HLT')
+        layout.operator("handle.import_clip_pose", icon='IMPORT')
+
+        col = layout.column(align=True)
+        col.label(text="Drag")
+        col.operator("handle.drag_pose", icon='VIEW_PAN')
+        row = col.row(align=True)
+        row.prop(obj.handle_pose, "use_limits")
+        row.prop(obj.handle_pose, "plant_feet")
+        n = len(obj.handle_pose.pins)
+        col.label(text=f"Locked: {n}" if n else "Locked: none (hips hold)", icon='LOCKED')
+        row = col.row(align=True)
+        row.operator("handle.pin_selected", text="Lock").lock = True
+        row.operator("handle.pin_selected", text="Release").lock = False
+        row.operator("handle.release_pins", text="All", icon='UNLOCKED')
+
+        col = layout.column(align=True)
+        col.label(text="Pose")
+        row = col.row(align=True)
+        row.operator("handle.mirror_pose", text="Mirror L→R", icon='MOD_MIRROR').direction = 'L_TO_R'
+        row.operator("handle.mirror_pose", text="Mirror R→L").direction = 'R_TO_L'
+        row = col.row(align=True)
+        row.operator("handle.straighten", text="Straighten Torso").part = 'torso'
+        row.operator("handle.straighten", text="Neck").part = 'neck'
 
 
 def register():

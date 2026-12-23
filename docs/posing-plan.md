@@ -32,6 +32,46 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 3. `handle/solver/` interface already planned: `Solver.solve(pose, targets) -> pose`. Extend `targets` with `pins: set[str]` (hold world position and rotation) and `use_limits: bool`. Keep it one interface so `LearnedPrior` gets pins and limits too.
 4. Scene/object state in one `PropertyGroup` on the armature: `pins` (collection of canonical names), `use_limits`, active part, hand pad values, mirror options. Stored on the object so it survives save/load, like `handle_mapping`.
 
+### Status of the foundations (order of work, step 1): done
+
+- `handle/rig/retarget.py`: `Rig(obj, mapping)` gives canonical frames per bone (y = head to main child, z = character forward, or up for feet/toes/thumbs). The pose is exchanged as joint rotations `Q` relative to a canonical T-pose (`F_bone = F_parent · T_parent⁻¹ T_bone · Q`), so it is identical across rigs, rest poses (T or A), bone rolls and FBX Y-up objects. `Rig.read()` -> `(Skeleton, Pose)`, `fk`, `joints`, `Rig.write()` -> local rotations + hips location for `pose_io.write_pose`. Write-back corrects against the evaluated pose, so constraint-driven parents (Rigify MCH) work. Mirror rule on `Q`: `(w, x, -y, -z)`.
+- `handle/rig/limits.py`: limits are on `Q` in that canonical frame, not in the rig's bone rest frame (rolls differ per rig, so a rest-frame table would not be portable). `clamp` widens each range to include the joint's starting value, so rigs whose rest pose is outside the table never snap.
+- `handle/solver`: `FullBodyIK().solve(skeleton, pose, Targets(positions, rotations, pins, use_limits))`. Damped least squares, 3 DOF per core joint + hips position; pins hold world position and rotation (hips when none); straight elbows/knees on an active chain start 3° bent so they can fold. The skeleton is passed in so the solver stays bpy-free. About 2-3 ms per solve on the test rigs.
+- Tests: `tests/test_limits.py`, `tests/test_retarget.py`, `tests/test_solver.py`.
+- Generated Rigify torso: `hips`, `spine_fk` and `spine_fk.001` all swing the pelvis and legs about the chest pivot, so the mapper maps `hips` -> `torso` (carries the whole body, takes the hips location), `spine` -> `spine_fk.002`, `chest` -> `spine_fk.003` (upper body only). Rigify's own `hips`/`chest` controls stay unmapped; Key Current Pose keys them as they are. Test: `tests/test_rigify.py` hand drag keeps the feet within 2 mm.
+
+### Status of mirror and straighten (order of work, step 2): done
+
+- `handle/rig/posing.py`: `mirror(rig, groups, source)` sets each target-side joint to the mirrored joint rotation of the source side (`Q -> (w, x, -y, -z)`), centre bones untouched. `straighten(rig, part)` sets spine/chest/upper_chest (torso) or neck/head (neck) to their rest frames, turned only by the heading of the bone below, and keeps the world rotation of the bones above (neck, shoulders), so arms and head keep their direction.
+- Operators `handle.mirror_pose` (direction, arms/hands/legs) and `handle.straighten` (torso/neck), buttons in the panel under "Pose". They key only when auto-keying is on, refuse while a Rigify limb is in IK, one undo step.
+- Tests: `tests/test_posing.py`.
+
+### Status of drag and pins (order of work, step 3, first part): done
+
+- `handle/ui/drag.py`: `handle.drag_pose`, one modal tool session. LMB-drag a part (nearest bone segment on screen; a click near a joint picks the bone starting there) and its head follows the mouse in the view plane; every move solves from the pose at mouse-down (no drift) and writes unkeyed. On release: keys only the bones that changed if auto-keying is on, one undo step per drag. RMB on a part toggles its lock, RMB on empty space releases all, RMB/Esc during a drag cancels it, Esc/Enter exits. Navigation passes through.
+- Locks: `obj.handle_pose.pins` (+ `use_limits`) in `handle/ui/props.py`, panel buttons Lock / Release / All, blue square overlay (POST_VIEW draw handler).
+- Tests: `tests/test_drag.py` (session, picking, lock operators). The modal itself was run in a real window under Xvfb with simulated events: hand followed, locked feet stayed exactly, RMB locked the head, overlay drawn.
+
+### Status of rings and swivel (4, 5): done
+
+- `handle/ui/rings.py`: gizmo group on the active mapped pose bone (Pose Mode). Red ring = twist about the bone, green / blue = bend x / z on the joint's neutral frame (parent frame at zero rotation), so each ring changes exactly one `limits` component; allowed range drawn as an arc on each ring when limits are on; an axis with a zero range is hidden. Yellow ring on lower_arm / lower_leg = swivel. Each ring runs `handle.ring_rotate` (modal: mouse angle around the ring centre, Esc / RMB cancels, keys only the changed bones if auto-keying is on, one undo step).
+- Math in `handle/rig/posing.py`: `set_angle(pose, bone, axis, value, use_limits)` and `swivel(skel, pose, lower, angle)` (upper bone turns about root->end, lower follows, hand/foot world rotation restored).
+- Tests: `tests/test_rings.py`, including ring angle == bone motion (so the arcs line up). Checked in a real window under Xvfb: dragging the blue ring of the left upper arm 0.5 rad counter-clockwise raised the arm 0.49 rad.
+
+### Status of pose controllers (6): done
+
+- `handle/ui/controllers.py`: in Pose Mode on a mapped rig, orange dots on hips, head (middle of the head), hands and feet. Dragging one runs `handle.controller_drag`: IK that ignores locks; with "Plant Feet" (on by default, panel) the feet hold unless a foot is moved. On release the part becomes the active bone, which shows X/Y/Z arrows (axis-constrained drag, same operator) and its rotation rings. The hips rings turn the hips by IK with the feet planted (FK swing when Plant Feet is off). Root manipulator at the ground under the hips: grey dot moves the whole body, grey ring turns it about the up axis (`handle.root_transform`, `posing.move_root`).
+- Solver: `Targets.offsets` drags a point fixed in a bone (used for the head).
+- Dots are filled dials with `select_bias` so they win over the rings around the same joint.
+- Tests: `tests/test_controllers.py` (offset targets, planted feet and ignored locks, head point, hips ring IK, root move/turn on Mixamo and generated Rigify). Real-window check under Xvfb: two hand-dot drags, feet held, arrows appear.
+
+### Status of CLIP STUDIO `.pose` import (13b): done, real files untested
+
+- `handle/rig/clip_studio.py` (pure Python): `unpack` (C2F magic, finds the page store by its SQLite header or else by walking chunks, follows overflow pages; errors on bad magic, truncation, page loops, broken XML), `parse`, `NAME_TO_CANON`, `unknown_names`, `world_frames(nodes, keep_root)` (Y-up cm -> Blender Z-up m), `leg_length`.
+- `handle/rig/posing.py`: `source_frames` turns the file's bone axes (X along the bone, Y lateral) into canonical frames. The sign of the lateral axis, and for thumbs whether it is local Y or Z, is chosen per bone as the candidate with the smallest joint twist, so the import does not depend on CLIP STUDIO's exact sign conventions. `apply_frames` copies each joint's rotation relative to its parent: a missing chest or neck folds into the next mapped bone, and the hand scopes keep the rig's own arm. Hips height is scaled by the leg-length ratio.
+- `HANDLE_OT_import_clip_pose` (panel button under Key Current Pose, and File > Import): scope Full Body / Hands / Left Hand / Right Hand, Keep Placement (off), Insert Keys (on). Refuses while a Rigify limb is in IK. Reports unknown names and bones the rig lacks.
+- Tests (`tests/test_clip_studio.py`): synthetic `.pose` files built from a posed rig, with the right side's lateral axis mirrored and thumbs on local Z. Covers the container round trip (page edge, no overflow, bare `.pep`), the error cases, FK sanity, full-body import onto UE5, Rigify-like, dotted and A-pose rigs (directions and secondary axes within 2°, an 80° forearm twist included), Keep Placement, left-hand scope, and the operator. Set `HANDLE_CLIP_POSE=/path/to/file.pose` to also check a real file (no unknown names, symmetric limbs, every joint twist under 80°).
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)

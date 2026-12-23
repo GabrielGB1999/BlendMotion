@@ -203,6 +203,10 @@ _SPINE_RANK = {"spine": 0, "abdomen": 0, "waist": 0, "lowerchest": 1,
 # Rigify metarigs number the whole column "spine".."spine.006", hips and head included.
 _METARIG_SPINE = {"spine": "hips", "spine.001": "spine", "spine.002": "chest",
                   "spine.003": "upper_chest", "spine.004": "neck", "spine.006": "head"}
+# Generated Rigify torso: hips, spine_fk and spine_fk.001 all swing pelvis and legs about the
+# chest pivot; only torso carries the whole body and spine_fk.002/.003 the upper body alone.
+# shortcut: fits the default 4-bone spine (pivot at spine.002), map longer spines by their pivot
+_RIGIFY_TORSO = {"torso": "hips", "spine_fk.002": "spine", "spine_fk.003": "chest"}
 
 
 def _spine_slots(n: int) -> List[Tuple[int, str]]:
@@ -330,7 +334,11 @@ def _name_candidates(infos: Sequence[BoneInfo]) -> List[_Cand]:
     cands: List[_Cand] = []
     names = {b.name for b in infos}
     metarig = names.issuperset(_METARIG_SPINE) and "hips" not in names
+    rigify = names.issuperset(_RIGIFY_TORSO)
     for i, b in enumerate(infos):
+        if b.name in _RIGIFY_TORSO and rigify:
+            cands.append(_Cand(i, _RIGIFY_TORSO[b.name], 1.0, 1.0, z=b.head[2], base="spine"))
+            continue
         if metarig and (b.name == "spine" or b.name.startswith("spine.")):
             slot = _METARIG_SPINE.get(b.name)
             if slot:
@@ -349,7 +357,7 @@ def _name_candidates(infos: Sequence[BoneInfo]) -> List[_Cand]:
                 part, score = f"{finger}_{n}", 1.0
         elif pn.base in _BASE:
             part, score = _BASE[pn.base]
-        if part is None:
+        if part is None or (rigify and part in ("hips", "spine*")):
             continue
         # rig flavour multiplier
         if "fk" in pn.flags:
