@@ -50,6 +50,15 @@ class HANDLE_PT_main(bpy.types.Panel):
         row.operator("handle.clear_mapping", text="", icon='X')
         layout.operator("handle.key_pose", icon='KEY_HLT')
 
+        col = layout.column(align=True)
+        col.label(text="Pose")
+        row = col.row(align=True)
+        row.operator("handle.mirror_pose", text="Mirror L→R", icon='MOD_MIRROR').direction = 'L_TO_R'
+        row.operator("handle.mirror_pose", text="Mirror R→L").direction = 'R_TO_L'
+        row = col.row(align=True)
+        row.operator("handle.straighten", text="Straighten Torso").part = 'torso'
+        row.operator("handle.straighten", text="Neck").part = 'neck'
+
 
 def register():
     bpy.utils.register_class(HANDLE_PT_main)

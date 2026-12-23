@@ -1,6 +1,6 @@
 import bpy
 
-from ..rig import mapper, pose_io, store
+from ..rig import mapper, pose_io, posing, retarget, store
 
 
 def _active_armature(context):
@@ -83,7 +83,68 @@ class HANDLE_OT_key_pose(bpy.types.Operator):
         return {'FINISHED'}
 
 
-classes = (HANDLE_OT_detect_rig, HANDLE_OT_clear_mapping, HANDLE_OT_key_pose)
+def _mapped_poll(context):
+    obj = _active_armature(context)
+    return obj is not None and store.fetch_mapping(obj) is not None
+
+
+def _apply(op, context, edit):
+    """Run a `posing` edit on the active rig; key it when auto-keying is on."""
+    obj = _active_armature(context)
+    m = store.fetch_mapping(obj)
+    limbs = pose_io.ik_limbs(obj)
+    if limbs:
+        op.report({'WARNING'}, "Switch these limbs to FK first: " + ", ".join(limbs))
+        return {'CANCELLED'}
+    rot = edit(retarget.Rig(obj, m))
+    key = context.scene.tool_settings.use_keyframe_insert_auto
+    n = pose_io.write_pose(obj, m, rot, key=key, undo_label=None)
+    op.report({'INFO'}, f"{'Keyed' if key else 'Posed'} {n} bones")
+    return {'FINISHED'}
+
+
+class HANDLE_OT_mirror_pose(bpy.types.Operator):
+    bl_idname = "handle.mirror_pose"
+    bl_label = "Mirror Pose"
+    bl_description = "Copy one side of the pose onto the other, mirrored (any bone naming)"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    direction: bpy.props.EnumProperty(
+        name="Direction", items=(('L_TO_R', "Left to Right", ""), ('R_TO_L', "Right to Left", "")))
+    arms: bpy.props.BoolProperty(name="Arms", default=True)
+    hands: bpy.props.BoolProperty(name="Hands", default=True)
+    legs: bpy.props.BoolProperty(name="Legs", default=True)
+
+    @classmethod
+    def poll(cls, context):
+        return _mapped_poll(context)
+
+    def execute(self, context):
+        groups = [g for g in ("arms", "hands", "legs") if getattr(self, g)]
+        src = "l" if self.direction == 'L_TO_R' else "r"
+        return _apply(self, context, lambda rig: posing.mirror(rig, groups, src))
+
+
+class HANDLE_OT_straighten(bpy.types.Operator):
+    bl_idname = "handle.straighten"
+    bl_label = "Straighten"
+    bl_description = "Set the spine or the neck upright, keeping the rest of the pose"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    part: bpy.props.EnumProperty(
+        name="Part", items=(('torso', "Torso", "Spine upright, arms and head keep their direction"),
+                            ('neck', "Neck", "Neck and head upright")))
+
+    @classmethod
+    def poll(cls, context):
+        return _mapped_poll(context)
+
+    def execute(self, context):
+        return _apply(self, context, lambda rig: posing.straighten(rig, self.part))
+
+
+classes = (HANDLE_OT_detect_rig, HANDLE_OT_clear_mapping, HANDLE_OT_key_pose,
+           HANDLE_OT_mirror_pose, HANDLE_OT_straighten)
 
 
 def register():

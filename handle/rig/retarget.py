@@ -131,6 +131,11 @@ def joints(skel: Skeleton, frames: Dict[str, Matrix]) -> Dict[str, Quaternion]:
     return out
 
 
+def mirror_rotation(q: Quaternion) -> Quaternion:
+    """Joint rotation of the opposite-side bone in a left/right mirrored pose."""
+    return Quaternion((q.w, q.x, -q.y, -q.z))
+
+
 def _rot(m) -> Matrix:
     return m.to_quaternion().to_matrix()   # drops scale and shear
 
@@ -152,6 +157,8 @@ class Rig:
         turn.z = 0.0
         to_arm = turn.to_matrix().transposed()                # character -> armature space
         fwd, up = to_arm @ FORWARD, to_arm @ UP
+        self.forward, self.up = fwd, up                      # character axes, armature space
+        self.rest_frame: Dict[str, Matrix] = {}
 
         self.offset_local: Dict[str, Matrix] = {}            # O = R_rest^-1 C, bone-local frame
         self.t_frame: Dict[str, Matrix] = {}
@@ -169,6 +176,7 @@ class Rig:
             if primary is None:
                 primary = b.tail_local - b.head_local
             rest = make_frame(primary, ref, alt)
+            self.rest_frame[c] = rest
             self.offset_local[c] = _rot(b.matrix_local).transposed() @ rest
             self.t_frame[c] = make_frame(to_arm @ t_direction(c), ref, alt)
 

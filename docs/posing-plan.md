@@ -40,6 +40,12 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 - Tests: `tests/test_limits.py`, `tests/test_retarget.py`, `tests/test_solver.py`.
 - Known gap: on a generated Rigify rig the mapper picks `spine_fk` for `spine`, but that bone is Rigify's pelvis segment (it carries the legs), and `chest` is parented to `torso`. Rotations land exactly, positions of the torso chain do not match the canonical model. Fix belongs in the mapper.
 
+### Status of mirror and straighten (order of work, step 2): done
+
+- `handle/rig/posing.py`: `mirror(rig, groups, source)` sets each target-side joint to the mirrored joint rotation of the source side (`Q -> (w, x, -y, -z)`), centre bones untouched. `straighten(rig, part)` sets spine/chest/upper_chest (torso) or neck/head (neck) to their rest frames, turned only by the heading of the bone below, and keeps the world rotation of the bones above (neck, shoulders), so arms and head keep their direction.
+- Operators `handle.mirror_pose` (direction, arms/hands/legs) and `handle.straighten` (torso/neck), buttons in the panel under "Pose". They key only when auto-keying is on, refuse while a Rigify limb is in IK, one undo step.
+- Tests: `tests/test_posing.py`.
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)
