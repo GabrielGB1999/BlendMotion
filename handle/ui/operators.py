@@ -70,11 +70,14 @@ class HANDLE_OT_key_pose(bpy.types.Operator):
         snap = pose_io.read_pose(obj, m)
         n = pose_io.write_pose(obj, m, snap.rotations, hips_location=snap.hips_location,
                                undo_label=None)  # operator owns the undo step
-        torso = obj.pose.bones.get("torso")  # Rigify moves the body with this, not with the hips
-        if torso is not None:
-            torso.keyframe_insert("location", group=torso.name)
-            path = pose_io.set_rotation(torso, pose_io.get_rotation(torso))
-            torso.keyframe_insert(path, group=torso.name)
+        pbs = obj.pose.bones
+        if "torso" in pbs:  # Rigify torso controls the mapping leaves out (torso: older mappings)
+            for pb in (pbs.get(n) for n in ("torso", "hips", "chest")):
+                if pb is None:
+                    continue
+                pb.keyframe_insert("location", group=pb.name)
+                path = pose_io.set_rotation(pb, pose_io.get_rotation(pb))
+                pb.keyframe_insert(path, group=pb.name)
         gone = m.missing_in(obj)
         if gone:
             self.report({'WARNING'}, f"Keyed {n} bones. Not found, re-detect the rig: " + ", ".join(gone))
