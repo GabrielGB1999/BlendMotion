@@ -49,6 +49,7 @@ class HANDLE_PT_main(bpy.types.Panel):
         row.operator("handle.detect_rig", text="Re-detect", icon='FILE_REFRESH')
         row.operator("handle.clear_mapping", text="", icon='X')
         layout.operator("handle.key_pose", icon='KEY_HLT')
+        layout.operator("handle.import_clip_pose", icon='IMPORT')
 
         col = layout.column(align=True)
         col.label(text="Drag")

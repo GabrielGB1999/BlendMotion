@@ -65,6 +65,13 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 - Dots are filled dials with `select_bias` so they win over the rings around the same joint.
 - Tests: `tests/test_controllers.py` (offset targets, planted feet and ignored locks, head point, hips ring IK, root move/turn on Mixamo and generated Rigify). Real-window check under Xvfb: two hand-dot drags, feet held, arrows appear.
 
+### Status of CLIP STUDIO `.pose` import (13b): done, real files untested
+
+- `handle/rig/clip_studio.py` (pure Python): `unpack` (C2F magic, finds the page store by its SQLite header or else by walking chunks, follows overflow pages; errors on bad magic, truncation, page loops, broken XML), `parse`, `NAME_TO_CANON`, `unknown_names`, `world_frames(nodes, keep_root)` (Y-up cm -> Blender Z-up m), `leg_length`.
+- `handle/rig/posing.py`: `source_frames` turns the file's bone axes (X along the bone, Y lateral) into canonical frames. The sign of the lateral axis, and for thumbs whether it is local Y or Z, is chosen per bone as the candidate with the smallest joint twist, so the import does not depend on CLIP STUDIO's exact sign conventions. `apply_frames` copies each joint's rotation relative to its parent: a missing chest or neck folds into the next mapped bone, and the hand scopes keep the rig's own arm. Hips height is scaled by the leg-length ratio.
+- `HANDLE_OT_import_clip_pose` (panel button under Key Current Pose, and File > Import): scope Full Body / Hands / Left Hand / Right Hand, Keep Placement (off), Insert Keys (on). Refuses while a Rigify limb is in IK. Reports unknown names and bones the rig lacks.
+- Tests (`tests/test_clip_studio.py`): synthetic `.pose` files built from a posed rig, with the right side's lateral axis mirrored and thumbs on local Z. Covers the container round trip (page edge, no overflow, bare `.pep`), the error cases, FK sanity, full-body import onto UE5, Rigify-like, dotted and A-pose rigs (directions and secondary axes within 2°, an 80° forearm twist included), Keep Placement, left-hand scope, and the operator. Set `HANDLE_CLIP_POSE=/path/to/file.pose` to also check a real file (no unknown names, symmetric limbs, every joint twist under 80°).
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)

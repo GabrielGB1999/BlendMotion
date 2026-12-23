@@ -158,6 +158,7 @@ class Rig:
         to_arm = turn.to_matrix().transposed()                # character -> armature space
         fwd, up = to_arm @ FORWARD, to_arm @ UP
         self.forward, self.up = fwd, up                      # character axes, armature space
+        self.to_arm = to_arm                                 # character -> armature rotation
         self.rest_frame: Dict[str, Matrix] = {}
 
         self.offset_local: Dict[str, Matrix] = {}            # O = R_rest^-1 C, bone-local frame
