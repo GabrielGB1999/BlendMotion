@@ -11,6 +11,9 @@ class HANDLE_PG_pose(bpy.types.PropertyGroup):
     use_limits: bpy.props.BoolProperty(
         name="Joint Limits", default=True,
         description="Keep joints within natural human ranges while dragging")
+    plant_feet: bpy.props.BoolProperty(
+        name="Plant Feet", default=True,
+        description="Feet stay on the spot while hips, hands or head controllers move")
 
 
 def get_pins(obj):

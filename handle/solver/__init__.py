@@ -21,6 +21,7 @@ class Targets:
     positions: Dict[str, Vector] = field(default_factory=dict)     # canonical -> head position
     rotations: Dict[str, Matrix] = field(default_factory=dict)     # canonical -> world frame (3x3)
     pins: Set[str] = field(default_factory=set)   # hold world position and rotation; none -> hips
+    offsets: Dict[str, Vector] = field(default_factory=dict)  # target point in the bone's frame (default: head)
     use_limits: bool = True
 
 
@@ -87,6 +88,10 @@ class FullBodyIK(Solver):
                 rot_t[p] = frames[p].copy()
         pos_t = {k: v for k, v in pos_t.items() if k in heads}
         rot_t = {k: v for k, v in rot_t.items() if k in heads}
+        offs = {k: v for k, v in targets.offsets.items() if k in pos_t and k not in pins}
+
+        def point(k):
+            return heads[k] + frames[k] @ offs[k] if k in offs else heads[k]
         if not (set(targets.positions) | set(targets.rotations)) & set(heads):
             return pose
         weight = {k: (self.pin_weight if k in pins else 1.0) for k in set(pos_t) | set(rot_t)}
@@ -116,12 +121,13 @@ class FullBodyIK(Solver):
         for _ in range(self.iterations):
             rows, errs = [], []
             for k, t in pos_t.items():
-                e = np.array(t - heads[k])
+                pk = point(k)
+                e = np.array(t - pk)
                 J = np.zeros((3, 3 + 3 * len(joints)))
                 J[:, :3] = eye
                 for i, j in enumerate(joints):
-                    if j in ancestors[k] and j != k:
-                        r = np.array(heads[k] - heads[j])
+                    if j in ancestors[k] and (j != k or k in offs):
+                        r = np.array(pk - heads[j])
                         # d(head_k)/d(omega_j) = omega x r  ->  -[r]x
                         J[:, 3 + 3 * i: 6 + 3 * i] = np.array(
                             [[0, r[2], -r[1]], [-r[2], 0, r[0]], [r[1], -r[0], 0]])

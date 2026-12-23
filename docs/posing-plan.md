@@ -58,6 +58,13 @@ We reimplement behaviours, not UI or assets. Every feature works on any mapped r
 - Math in `handle/rig/posing.py`: `set_angle(pose, bone, axis, value, use_limits)` and `swivel(skel, pose, lower, angle)` (upper bone turns about root->end, lower follows, hand/foot world rotation restored).
 - Tests: `tests/test_rings.py`, including ring angle == bone motion (so the arcs line up). Checked in a real window under Xvfb: dragging the blue ring of the left upper arm 0.5 rad counter-clockwise raised the arm 0.49 rad.
 
+### Status of pose controllers (6): done
+
+- `handle/ui/controllers.py`: in Pose Mode on a mapped rig, orange dots on hips, head (middle of the head), hands and feet. Dragging one runs `handle.controller_drag`: IK that ignores locks; with "Plant Feet" (on by default, panel) the feet hold unless a foot is moved. On release the part becomes the active bone, which shows X/Y/Z arrows (axis-constrained drag, same operator) and its rotation rings. The hips rings turn the hips by IK with the feet planted (FK swing when Plant Feet is off). Root manipulator at the ground under the hips: grey dot moves the whole body, grey ring turns it about the up axis (`handle.root_transform`, `posing.move_root`).
+- Solver: `Targets.offsets` drags a point fixed in a bone (used for the head).
+- Dots are filled dials with `select_bias` so they win over the rings around the same joint.
+- Tests: `tests/test_controllers.py` (offset targets, planted feet and ignored locks, head point, hips ring IK, root move/turn on Mixamo and generated Rigify). Real-window check under Xvfb: two hand-dot drags, feet held, arrows appear.
+
 ## Phase 1 additions (posing core)
 
 ### Drag and linked follow (1)

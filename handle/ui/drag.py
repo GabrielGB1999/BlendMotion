@@ -21,6 +21,7 @@ class PoseEdit:
 
     def __init__(self, obj, mapping):
         self.obj, self.mapping = obj, mapping
+        bpy.context.view_layer.update()   # read the pose as it is now, not a stale evaluation
         self.rig = retarget.Rig(obj, mapping)
         self.skel, self.pose = self.rig.read()
         pbs = obj.pose.bones
@@ -62,13 +63,16 @@ class DragSession(PoseEdit):
     """One drag of one canonical bone's head. Every move solves from the pose at
     the start, so nothing drifts; pins hold the world pose they had at the start."""
 
-    def __init__(self, obj, mapping, part, pins=(), use_limits=True):
+    def __init__(self, obj, mapping, part, pins=(), use_limits=True, offset=None):
         super().__init__(obj, mapping)
         self.part = part
         self.targets = Targets(pins=set(pins) & set(self.skel.order), use_limits=use_limits)
+        if offset is not None:   # drag a point fixed in the bone (e.g. middle of the head)
+            self.targets.offsets = {part: offset}
         self.solver = FullBodyIK()
-        _, heads = retarget.fk(self.skel, self.pose)
-        self.start = obj.matrix_world @ heads[part]   # world point being dragged
+        frames, heads = retarget.fk(self.skel, self.pose)
+        p = heads[part] + (frames[part] @ offset if offset is not None else Vector())
+        self.start = obj.matrix_world @ p   # world point being dragged
 
     def move(self, world_point: Vector):
         self.targets.positions = {self.part: self.obj.matrix_world.inverted() @ world_point}

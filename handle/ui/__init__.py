@@ -1,6 +1,6 @@
-from . import drag, operators, panel, props, rings
+from . import controllers, drag, operators, panel, props, rings
 
-_modules = (props, operators, drag, rings, panel)
+_modules = (props, operators, drag, rings, controllers, panel)
 
 
 def register():

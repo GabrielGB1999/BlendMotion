@@ -15,6 +15,7 @@ from mathutils import Matrix, Vector
 
 from ..rig import canonical as C
 from ..rig import limits, posing, retarget, store
+from ..solver import FullBodyIK, Targets
 from .drag import PoseEdit
 from .operators import _active_armature
 
@@ -67,9 +68,13 @@ def ring_space(rig, skel, pose, part, kind):
 class RingSession(PoseEdit):
     """Turn one ring of one bone; `turn(angle)` is the total angle since the start."""
 
-    def __init__(self, obj, mapping, part, kind, use_limits=True):
+    def __init__(self, obj, mapping, part, kind, use_limits=True, plant=()):
+        """`plant`: bones held in place when the hips turn (feet), solved by IK;
+        without it the hips ring swings the whole body (FK)."""
         super().__init__(obj, mapping)
         self.part, self.kind, self.use_limits = part, kind, use_limits
+        root = self.skel.order[0]
+        self.plant = set(plant) & set(self.skel.order) if part == root and kind != "swivel" else set()
         self.start_vals = limits.decompose(self.pose.rotations[part])
         c, a, _, _, _ = ring_space(self.rig, self.skel, self.pose, part, kind)
         mw = obj.matrix_world
@@ -83,6 +88,13 @@ class RingSession(PoseEdit):
         i = posing.AXES[self.kind]
         pose = posing.set_angle(self.pose, self.part, self.kind, self.start_vals[i] + angle,
                                 self.use_limits, self.start_vals)
+        if self.plant:
+            frames, heads = retarget.fk(self.skel, pose)
+            t = Targets(positions={self.part: heads[self.part]},
+                        rotations={self.part: frames[self.part]},
+                        pins=self.plant, use_limits=self.use_limits)
+            self.write(FullBodyIK().solve(self.skel, self.pose, t))
+            return
         self.write(pose, [self.part])
 
 
@@ -102,7 +114,9 @@ class HANDLE_OT_ring_rotate(bpy.types.Operator):
         if found is None or context.region_data is None:
             return {'CANCELLED'}
         obj, m, part = found
-        self.session = RingSession(obj, m, part, self.kind, obj.handle_pose.use_limits)
+        s = obj.handle_pose
+        self.session = RingSession(obj, m, part, self.kind, s.use_limits,
+                                   plant=("foot_l", "foot_r") if s.plant_feet else ())
         rv3d = context.region_data
         self.c2d = view3d_utils.location_3d_to_region_2d(context.region, rv3d, self.session.center)
         if self.c2d is None:

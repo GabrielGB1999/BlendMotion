@@ -115,3 +115,21 @@ def swivel(skel: Skeleton, pose: Pose, lower: str, angle: float) -> Pose:
     pose.rotations[end] = (skel.link[end].transposed() @ new[lower].transposed()
                            @ frames[end]).to_quaternion()
     return pose
+
+
+def move_root(skel: Skeleton, pose: Pose, delta=None, angle: float = 0.0, up=None,
+              pivot=None) -> Pose:
+    """Move the whole body by `delta` and turn it by `angle` about `up` through `pivot`
+    (armature space). Every joint rotation below the hips is kept. Returns a new pose."""
+    pose = pose.copy()
+    root = skel.order[0]
+    if angle and up is not None:
+        turn = Quaternion(up, angle).to_matrix()
+        if pivot is not None:
+            pose.root = pivot + turn @ (pose.root - pivot)
+        link = skel.link[root]
+        pose.rotations[root] = (link.transposed() @ turn @ link
+                                @ pose.rotations[root].to_matrix()).to_quaternion()
+    if delta is not None:
+        pose.root = pose.root + delta
+    return pose
