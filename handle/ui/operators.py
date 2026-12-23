@@ -52,7 +52,7 @@ class HANDLE_OT_clear_mapping(bpy.types.Operator):
 class HANDLE_OT_key_pose(bpy.types.Operator):
     bl_idname = "handle.key_pose"
     bl_label = "Key Current Pose"
-    bl_description = "Insert FK rotation keyframes for all mapped bones at the current frame"
+    bl_description = "Key the rotation of all mapped bones, and the body position, at the current frame"
     bl_options = {'REGISTER', 'UNDO'}
 
     @classmethod
@@ -63,9 +63,23 @@ class HANDLE_OT_key_pose(bpy.types.Operator):
     def execute(self, context):
         obj = _active_armature(context)
         m = store.fetch_mapping(obj)
+        limbs = pose_io.ik_limbs(obj)
+        if limbs:
+            self.report({'WARNING'}, "Nothing keyed. Switch these limbs to FK first: " + ", ".join(limbs))
+            return {'CANCELLED'}
         snap = pose_io.read_pose(obj, m)
-        n = pose_io.write_pose(obj, m, snap.rotations, undo_label=None)  # operator owns the undo step
-        self.report({'INFO'}, f"Keyed {n} bones")
+        n = pose_io.write_pose(obj, m, snap.rotations, hips_location=snap.hips_location,
+                               undo_label=None)  # operator owns the undo step
+        torso = obj.pose.bones.get("torso")  # Rigify moves the body with this, not with the hips
+        if torso is not None:
+            torso.keyframe_insert("location", group=torso.name)
+            path = pose_io.set_rotation(torso, pose_io.get_rotation(torso))
+            torso.keyframe_insert(path, group=torso.name)
+        gone = m.missing_in(obj)
+        if gone:
+            self.report({'WARNING'}, f"Keyed {n} bones. Not found, re-detect the rig: " + ", ".join(gone))
+        else:
+            self.report({'INFO'}, f"Keyed {n} bones")
         return {'FINISHED'}
 
 

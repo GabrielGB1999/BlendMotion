@@ -5,6 +5,7 @@ Set HANDLE_REAL_RIG to override the path; the test is skipped if it is missing.
 """
 import os
 import time
+import unittest
 
 import bpy
 
@@ -17,17 +18,14 @@ DEFAULT = r"D:\Blender\Rigs\GUTENBURG\Rogue_Rig_v3\MR_Rogue_Rig_v3.blend"
 def _open():
     path = os.environ.get("HANDLE_REAL_RIG", DEFAULT)
     if not os.path.exists(path):
-        print(f"SKIP real rig not found: {path}")
-        return False
+        raise unittest.SkipTest(f"real rig not found: {path}")
     t0 = time.perf_counter()
     bpy.ops.wm.open_mainfile(filepath=path, load_ui=False)
     print(f"opened real rig in {time.perf_counter() - t0:.1f} s")
-    return True
 
 
 def test_real_rig_mapping():
-    if not _open():
-        return
+    _open()
     arms = {o.name: o for o in bpy.data.objects if o.type == 'ARMATURE'}
     print("armatures:", {n: len(o.data.bones) for n, o in arms.items()})
     results = {}

@@ -39,6 +39,9 @@ class HANDLE_PT_main(bpy.types.Panel):
                 box.label(text=f"... and {len(req) - 8} more")
         else:
             layout.label(text="All required bones mapped", icon='CHECKMARK')
+        gone = m.missing_in(obj)
+        if gone:
+            layout.label(text=f"{len(gone)} mapped bones not found, re-detect", icon='ERROR')
         low = [n for n, b in m.bones.items() if b.confidence < 0.6]
         if low:
             layout.label(text=f"{len(low)} low-confidence bones", icon='INFO')

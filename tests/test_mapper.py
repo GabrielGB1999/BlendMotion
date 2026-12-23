@@ -1,9 +1,11 @@
 import json
+import math
 import os
 import tempfile
 import time
 
 import bpy
+from mathutils import Matrix
 
 import rigs
 from handle.rig import canonical as C
@@ -159,3 +161,32 @@ def test_mapping_speed():
     dt = (time.perf_counter() - t0) / 20 * 1000
     print(f"map_bones on {len(infos)} bones: {dt:.2f} ms")
     assert dt < 50
+
+
+def test_object_placement_does_not_matter():
+    place = Matrix.Translation((3, 1, 0)) @ Matrix.Rotation(math.radians(150), 4, 'Z')
+    rigs.reset()
+    obj, truth = rigs.build_nameless()
+    obj.matrix_world = place
+    bpy.context.view_layer.update()
+    m = mapper.map_armature(obj)
+    wrong = {k: (m.bone(k), v) for k, v in truth.items() if m.bone(k) != v}
+    assert not wrong, wrong
+    # FBX style: Y-up data on an object tilted 90 degrees about X
+    rigs.reset()
+    obj = rigs.build_mixamo()
+    tilt = Matrix.Rotation(math.pi / 2, 4, 'X')
+    obj.data.transform(tilt.inverted())
+    obj.matrix_world = place @ tilt
+    bpy.context.view_layer.update()
+    _check_full(obj, rigs.mixamo, 0.97)
+
+
+def test_smpl_joint_names():
+    rigs.reset()
+    m = mapper.map_armature(rigs.build_smpl())
+    exp = {k: v for k, v in rigs.expected_names(rigs.smpl).items()
+           if C.BY_NAME[k].group != "hand"}
+    wrong = {k: (m.bone(k), v) for k, v in exp.items() if m.bone(k) != v}
+    assert not wrong, wrong
+    assert m.is_usable

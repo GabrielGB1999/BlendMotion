@@ -83,11 +83,6 @@ def mirror(name: str) -> str:
     return name
 
 
-def parent_of(name: str) -> Optional[str]:
-    """Canonical parent. Missing optional parents are resolved by `resolved_parent`."""
-    return BY_NAME[name].parent
-
-
 def resolved_parent(name: str, present) -> Optional[str]:
     """Nearest canonical ancestor that is in `present` (skips unmapped optional bones)."""
     p = BY_NAME[name].parent

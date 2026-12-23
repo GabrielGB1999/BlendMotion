@@ -274,5 +274,40 @@ def build_nameless(seed=3):
     return obj, truth
 
 
+def smpl(canon):
+    """SMPL joint names: L_Collar, L_Shoulder, L_Elbow, L_Wrist, L_Hip, L_Knee, L_Ankle, L_Foot."""
+    if canon.startswith("nub:"):
+        return "end_" + canon[4:]
+    if canon[-2:] in ("_l", "_r"):
+        part, s = canon[:-2], canon[-1].upper()
+        return s + "_" + {"shoulder": "Collar", "upper_arm": "Shoulder", "lower_arm": "Elbow",
+                          "hand": "Wrist", "upper_leg": "Hip", "lower_leg": "Knee",
+                          "foot": "Ankle", "toes": "Foot"}.get(part, part)
+    return {"hips": "Pelvis", "spine": "Spine1", "chest": "Spine2", "upper_chest": "Spine3",
+            "neck": "Neck", "head": "Head"}[canon]
+
+
+def build_smpl():
+    hands = [(f"{s}_Hand", f"{s}_Wrist", (sg * 0.76, 0, 1.44), (sg * 0.8, 0, 1.44))
+             for s, sg in (("L", 1), ("R", -1))]
+    return build_armature("SMPL_Test", _render(template(), smpl, hands))
+
+
+def build_metarig():
+    """Blender's own Rigify human metarig."""
+    bpy.ops.preferences.addon_enable(module="rigify")
+    bpy.ops.object.armature_basic_human_metarig_add()
+    obj = bpy.context.object
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return obj
+
+
+def build_rigify():
+    """Control rig generated from the metarig."""
+    build_metarig()
+    bpy.ops.pose.rigify_generate()
+    return bpy.context.object
+
+
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)

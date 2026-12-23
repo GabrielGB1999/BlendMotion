@@ -8,7 +8,6 @@ import json
 from .mapper import RigMapping
 
 PROP = "handle_mapping"
-_cache = {}   # (object name, json text) -> RigMapping
 
 
 def store_mapping(obj, mapping: RigMapping):
@@ -20,17 +19,10 @@ def fetch_mapping(obj):
     text = obj.get(PROP) if obj is not None else None
     if not text:
         return None
-    key = (obj.name, text)
-    m = _cache.get(key)
-    if m is None:
-        if len(_cache) > 32:
-            _cache.clear()
-        try:
-            m = RigMapping.from_dict(json.loads(text))
-        except (ValueError, KeyError):
-            return None
-        _cache[key] = m
-    return m
+    try:
+        return RigMapping.from_dict(json.loads(text))
+    except (ValueError, KeyError):
+        return None
 
 
 def clear_mapping(obj):
