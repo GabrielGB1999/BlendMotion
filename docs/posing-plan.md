@@ -86,6 +86,32 @@ Operator `handle.copy_pose_to`: active armature → selected armature, both mapp
 ### Pose sequences (13)
 Use Blender's built-in BVH importer to get a temporary armature, auto-map it, retarget frame N (or a frame range as keys) onto the user's rig, delete the temp armature. "Register sequence" = save the range as a library action asset.
 
+### CLIP STUDIO `.pose` import (13b)
+Format details and the axis convention: `docs/clip-studio-pose-format.md`. Import only.
+
+Files:
+- `handle/rig/clip_studio.py` (pure Python, no bpy, so it tests outside Blender):
+  - `unpack(data: bytes) -> str`: check the `\x89C2F\r\n\x1a\n` magic; find `<?xml`; take bytes up to the first NUL; then follow the 4096-byte overflow pages (4-byte big-endian next-page pointer, 0 = last) until `</celsysdocument>`. Also accept a bare `.pep` (XML already). Raise `ValueError` with a clear message on a bad magic, a missing `<?xml`, a pointer past the end of the file or a page loop.
+  - `parse(xml: str) -> Dict[str, Node]`: `xml.etree`; per node: name, parent, `rotquat` (w x y z), `trans` (cm). Reject non-unit quaternions.
+  - `NAME_TO_CANON`: the fixed table from the format doc (`hips_bb_` → `hips`, `spine1_bb_` → `chest`, `lefthandindex1_bb_` → `index_1_l`, ...). `*4_bb_` and `*_end_bb_` are kept as tip points only. Unknown names are returned in a list, not guessed.
+  - `world_frames(nodes, keep_root=False) -> Dict[canon, (pos, quat)]`: FK down the tree; drop `root_group_`'s transform unless `keep_root`; convert Y-up cm to Blender Z-up metres (`(x, y, z) → (x, -z, y) / 100`, sign checked against the format's "left is +X").
+  - `canonical_frames(frames)`: each bone's world frame expressed as (primary = local X = bone direction, secondary = local Y = lateral/hinge axis). This is what `retarget.py` consumes.
+- `handle/rig/retarget.py` (shared foundation, already in the plan): `rest_frames(obj, mapping)` builds the same (primary, secondary) pair for the target rig's rest pose, and `apply_frames(obj, mapping, frames, scale_hips=True) -> Dict[canon, Quaternion]` returns the local rotations for `pose_io.write_pose`, parents before children. The hips location is scaled by the target/source leg-length ratio. The `.pose` import is the first user of this, before mirror and copy-pose.
+- `handle/ui/operators.py`: `HANDLE_OT_import_clip_pose` with `ImportHelper`, filter `*.pose;*.pep`. Options: `keep_root` (off), `scope` (full body / hands only / left hand / right hand, reusing the pose-library apply path), `insert_keys` (on, current frame). Poll: armature mapped. One undo step. Reports how many bones were applied, and any unknown or unmapped names as a warning.
+- `handle/ui/panel.py`: one "Import CLIP STUDIO Pose" button under "Key Current Pose". Also add the operator to File > Import.
+
+Edge cases:
+- The target rig lacks chest/upper_chest/neck/shoulder/fingers: fold the source rotation into the nearest mapped ancestor (the spine bone takes spine1 + spine2), so the world direction of the next mapped bone still matches.
+- Straight elbow or knee: the hinge cannot be cross-checked from positions; trust the source's local Y (the convention), don't derive it.
+- Rigify / Auto-Rig Pro: if the limb's IK/FK switch property is set to IK, warn ("set arm.L to FK") instead of keying a pose that won't show.
+
+Tests (`tests/`, runs under `tests/run.py`):
+- `test_clip_studio.py`, pure Python: a `make_pose_file(xml)` helper writes a synthetic container (magic, HEAD, dATA chunks, XML split over overflow pages with pointers), so no CLIP STUDIO asset is committed. Check `unpack` round-trips the XML, split exactly at a page edge too; that a bad magic, a pointer loop and a truncated file raise `ValueError`; that FK gives equal left/right bone lengths and hips about 1 m above the feet on a symmetric T-pose fixture; and that the axis conversion puts the left hand at +X.
+- `test_retarget.py`, in Blender: import the T-pose fixture onto `rigs.build_mixamo()`, `build_layered()` (Rigify-like) and `build_game_dotted()`. Every mapped bone's world direction must match the source within 2°, and the palm normal within 5°. Then a bent fixture (elbow 90°, knee 90°, head turned 45°) must match the same way.
+- Manual QA (`blender-qa`): the user's sample `.pose` (kept outside git, path in an env var like `HANDLE_REAL_RIG`) on a real Mixamo, a Rigify and an Auto-Rig Pro rig, with viewport screenshots side by side with the CLIP STUDIO thumbnail.
+
+Done when: the sample imports onto all three real rigs with no visible mismatch, undo restores the previous pose, and the headless tests pass.
+
 ## Phase 4 addition: Pose Scanner (14)
 
 - Local, offline: ONNX 2D/3D body keypoint model run by onnxruntime (already the phase 2 runtime). No upload to a server.
@@ -102,6 +128,7 @@ Use Blender's built-in BVH importer to get a temporary armature, auto-map it, re
 ## Order of work
 
 1. `retarget.py` + `limits.py` + solver `pins`/`use_limits` (headless tests in `tests/`).
+1b. CLIP STUDIO `.pose` import (13b): the first real user of `retarget.py`, and something usable right away.
 2. Mirror (7) and straighten (8): small, pure operators that prove `retarget`.
 3. Drag + pins (1, 3), then rings (4), swivel (5), controllers (6).
 4. Library (9, 10), hand controller (11), copy pose (12), BVH (13).
