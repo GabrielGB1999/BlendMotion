@@ -32,13 +32,13 @@ def test_generated_rig_keys_the_visible_pose():
 
         def hand():
             bpy.context.view_layer.update()
-            return (obj.matrix_world @ pb["DEF-hand.L"].head).copy()
+            return [(obj.matrix_world @ pb[n].head).copy() for n in ("DEF-hand.L", "DEF-foot.L")]
 
         def pose(z, angle):
             pb["torso"].location = (0, 0, z)
-            arm = pb["upper_arm_fk.L"]
-            arm.rotation_mode = 'XYZ'
-            arm.rotation_euler = (angle, 0, 0)
+            for n, a in (("upper_arm_fk.L", angle), ("hips", angle / 2), ("chest", -angle / 2)):
+                pb[n].rotation_mode = 'XYZ'
+                pb[n].rotation_euler = (a, 0, 0)
 
         scene = bpy.context.scene
         scene.frame_set(1)
@@ -47,10 +47,10 @@ def test_generated_rig_keys_the_visible_pose():
         assert bpy.ops.handle.key_pose() == {'FINISHED'}
         scene.frame_set(10)
         pose(0, 0)
-        assert (hand() - want).length > 0.2
+        assert all((h - w).length > 0.2 for h, w in zip(hand(), want))
         assert bpy.ops.handle.key_pose() == {'FINISHED'}
         scene.frame_set(1)
-        assert (hand() - want).length < 1e-4
+        assert all((h - w).length < 1e-4 for h, w in zip(hand(), want))
     finally:
         handle.unregister()
 

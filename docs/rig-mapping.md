@@ -33,7 +33,7 @@ Confidence per bone is in [0, 1]. `RigMapping.confidence` is the mean over the r
 - `read_pose(obj, mapping)` returns local rotations (quaternions, whatever the bone's rotation mode) and world head positions per canonical bone.
 - `write_pose(obj, mapping, rotations, frame=None, hips_location=None)` sets rotations and keys only the rotation channel of the bone's own mode (plus hips location if given). It adds no bones, constraints or layers and is one undo step (`undo_label=None` inside an operator, which owns the step via `bl_options={'UNDO'}`).
 
-"Key Current Pose" also keys the hips location (and Rigify's `torso`). It keys nothing and warns while a Rigify limb is in IK mode, and warns about mapped bones that no longer exist.
+"Key Current Pose" also keys the hips location (and Rigify's `torso`, `hips` and `chest` controls). It keys nothing and warns while a Rigify limb is in IK mode, and warns about mapped bones that no longer exist.
 
 ## Tests
 
